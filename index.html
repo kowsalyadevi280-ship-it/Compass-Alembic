@@ -83,8 +83,12 @@
         5: { calm: 4, warning: 2, active: 7.5 }
       };
       let score = 0;
+      let totalScore = 0;
       let collectedElixirs = 0;
+      let totalElixirs = 0;
       const targetElixirs = 10;
+      let bestCombo = 0;
+      let unlockedLevel = Number(localStorage.getItem("compassAlembic_unlockedLevel")) || 1;
       let currentNetwork = null;
       let selectedJunctionIndex = 0;
       let vapors = [];
@@ -696,7 +700,16 @@
           updateVapors(dt);
           updateEffects(dt);
 
-          if (timeRemaining <= 0) {
+          if (collectedElixirs >= targetElixirs) {
+            totalScore += score;
+            totalElixirs += collectedElixirs;
+            if (selectedLevel >= unlockedLevel && selectedLevel < totalLevels) {
+              unlockedLevel = selectedLevel + 1;
+              localStorage.setItem("compassAlembic_unlockedLevel", String(unlockedLevel));
+            }
+            playTone(880, 0.25);
+            screen = selectedLevel >= totalLevels ? "victory" : "levelcomplete";
+          } else if (timeRemaining <= 0) {
             screen = "timeup";
             playTone(160, 0.35, "sawtooth");
             showStatus("Time's Up!");
@@ -891,6 +904,7 @@
               } else if (dest.vaporType && v.symbol === dest.vaporType.symbol && v.condensed) {
                 gainedPurity = 100; // Full purity for clean pass
                 comboCount += 1;
+                if (comboCount > bestCombo) bestCombo = comboCount;
                 const multiplier = 1 + comboCount * 0.5;
                 const bonusTime = 4;
                 timeRemaining += bonusTime;
@@ -1101,18 +1115,24 @@
 
         for (let i = 1; i <= totalLevels; i++) {
           const isSelected = selectedLevel === i;
+          const isLocked = i > unlockedLevel;
           const levelTitle = LEVEL_NAMES[i] || `Level ${i}`;
           activeButtons.push({
             x: startX + (i - 1) * (cardW + gap),
             y: 340,
             w: cardW,
             h: cardH,
-            label: `${i}. ${levelTitle}`,
-            bgColor: isSelected ? "#0f766e" : "#1c2436",
-            hoverColor: isSelected ? "#0d9488" : "#253047",
-            borderColor: isSelected ? "#5eead4" : "#334155",
+            label: isLocked ? `🔒 Level ${i}` : `${i}. ${levelTitle}`,
+            bgColor: isLocked ? "#0f172a" : isSelected ? "#0f766e" : "#1c2436",
+            hoverColor: isLocked ? "#0f172a" : isSelected ? "#0d9488" : "#253047",
+            borderColor: isLocked ? "#1e293b" : isSelected ? "#5eead4" : "#334155",
             font: "700 22px Georgia, serif",
             onClick: () => {
+              if (isLocked) {
+                playTone(200, 0.08, "sawtooth");
+                showStatus(`Complete Level ${i - 1} to unlock!`);
+                return;
+              }
               selectedLevel = i;
               playTone(560 + i * 40, 0.08);
               showStatus(`Selected ${levelTitle}`);
@@ -1805,6 +1825,163 @@
         activeButtons.forEach(drawButton);
       }
 
+      function renderLevelComplete() {
+        const cx = CANVAS_WIDTH / 2;
+        const cy = CANVAS_HEIGHT / 2;
+        const levelName = LEVEL_NAMES[selectedLevel] || `Stage ${selectedLevel}`;
+        const totalDeliveries = currentNetwork.collectionFlasks.reduce((s, f) => s + f.deliveries, 0);
+        const totalPuritySum = currentNetwork.collectionFlasks.reduce((s, f) => s + f.puritySum, 0);
+        const overallPurity = totalDeliveries > 0 ? Math.round(totalPuritySum / totalDeliveries) : 0;
+        const bestMult = 1 + bestCombo * 0.5;
+
+        ctx.fillStyle = "#0f766e";
+        ctx.font = "800 60px Georgia, 'Times New Roman', serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("LEVEL COMPLETED!", cx, 180);
+
+        ctx.fillStyle = "#2b1d12";
+        ctx.font = "700 30px Georgia, serif";
+        ctx.fillText(`Level ${selectedLevel}: ${levelName}`, cx, 245);
+
+        ctx.fillStyle = "rgba(244, 231, 200, 0.9)";
+        ctx.strokeStyle = "#4a2e14";
+        ctx.lineWidth = 3;
+        roundRect(ctx, cx - 340, 300, 680, 330, 18);
+        ctx.fill();
+        ctx.stroke();
+
+        const stats = [
+          `Score: ${score}`,
+          `Purity: ${overallPurity}%`,
+          `Best Combo: x${bestMult.toFixed(1)} (${bestCombo} streak)`,
+          `Remaining Time: ${Math.ceil(timeRemaining)}s`,
+          `Elixirs Collected: ${collectedElixirs}/${targetElixirs}`
+        ];
+        ctx.fillStyle = "#2b1d12";
+        ctx.font = "600 26px Georgia, serif";
+        stats.forEach((line, i) => {
+          ctx.fillText(line, cx, 360 + i * 52);
+        });
+
+        activeButtons = [
+          {
+            x: cx - 330,
+            y: 700,
+            w: 300,
+            h: 72,
+            label: "Retry",
+            onClick: () => {
+              playTone(640, 0.1);
+              levelTime = 0;
+              timeRemaining = 60 + selectedLevel * 15;
+              vapors = [];
+              vaporSpawnTimer = 0;
+              flaskTemperature = 25;
+              comboCount = 0;
+              bestCombo = 0;
+              score = 0;
+              collectedElixirs = 0;
+              currentNetwork = generateLevelNetwork(selectedLevel);
+              selectedJunctionIndex = 0;
+              screen = "playing";
+            }
+          },
+          {
+            x: cx + 30,
+            y: 700,
+            w: 300,
+            h: 72,
+            label: "Next Level",
+            bgColor: "#0f766e",
+            hoverColor: "#0d9488",
+            borderColor: "#5eead4",
+            onClick: () => {
+              selectedLevel = Math.min(totalLevels, selectedLevel + 1);
+              playTone(720, 0.1);
+              levelTime = 0;
+              timeRemaining = 60 + selectedLevel * 15;
+              vapors = [];
+              vaporSpawnTimer = 0;
+              flaskTemperature = 25;
+              comboCount = 0;
+              bestCombo = 0;
+              score = 0;
+              collectedElixirs = 0;
+              currentNetwork = generateLevelNetwork(selectedLevel);
+              selectedJunctionIndex = 0;
+              screen = "playing";
+            }
+          }
+        ];
+        activeButtons.forEach(drawButton);
+      }
+
+      function renderVictory() {
+        const cx = CANVAS_WIDTH / 2;
+        const cy = CANVAS_HEIGHT / 2;
+
+        // Animated golden compass trophy
+        ctx.save();
+        ctx.translate(cx, 260);
+        const pulse = 1 + Math.sin(elapsed * 3) * 0.05;
+        ctx.scale(pulse, pulse);
+
+        ctx.shadowColor = "#fbbf24";
+        ctx.shadowBlur = 28;
+        ctx.beginPath();
+        ctx.arc(0, 0, 82, 0, Math.PI * 2);
+        const goldGrad = ctx.createRadialGradient(-20, -20, 10, 0, 0, 82);
+        goldGrad.addColorStop(0, "#fef08a");
+        goldGrad.addColorStop(0.6, "#eab308");
+        goldGrad.addColorStop(1, "#a16207");
+        ctx.fillStyle = goldGrad;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = "#4a2e14";
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        ctx.rotate(elapsed * 0.8);
+        ctx.fillStyle = "#2b1d12";
+        ctx.beginPath();
+        ctx.moveTo(0, -56);
+        ctx.lineTo(14, 0);
+        ctx.lineTo(0, 56);
+        ctx.lineTo(-14, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        ctx.fillStyle = "#92400e";
+        ctx.font = "800 66px Georgia, 'Times New Roman', serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("GRAND ALEMBIC MASTERED!", cx, 410);
+
+        ctx.fillStyle = "#2b1d12";
+        ctx.font = "600 30px Georgia, serif";
+        ctx.fillText(`Total Score: ${totalScore}   •   Total Elixirs: ${totalElixirs}`, cx, 480);
+
+        activeButtons = [
+          {
+            x: cx - 160,
+            y: 580,
+            w: 320,
+            h: 72,
+            label: "Main Menu",
+            bgColor: "#0f766e",
+            hoverColor: "#0d9488",
+            borderColor: "#5eead4",
+            onClick: () => {
+              playTone(520, 0.08);
+              screen = "menu";
+            }
+          }
+        ];
+        activeButtons.forEach(drawButton);
+      }
+
       function render(ctx) {
         drawBackground();
 
@@ -1829,6 +2006,10 @@
           renderGameOver();
         } else if (screen === "timeup") {
           renderTimeUp();
+        } else if (screen === "levelcomplete") {
+          renderLevelComplete();
+        } else if (screen === "victory") {
+          renderVictory();
         }
 
         // Update cursor on hover
