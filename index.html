@@ -64,6 +64,7 @@
       let vapors = [];
       let vaporSpawnTimer = 0;
       let flaskTemperature = 25; // 0..100
+      let overheatWarningTimer = 0;
       const VAPOR_TYPES = [
         { symbol: "α", color: "#2dd4bf" },
         { symbol: "β", color: "#f59e0b" },
@@ -661,6 +662,20 @@
           levelTime += dt;
           flaskTemperature = Math.min(100, flaskTemperature + 1.8 * dt);
           updateVapors(dt);
+
+          if (flaskTemperature >= 100) {
+            screen = "gameover";
+            playTone(140, 0.35, "sawtooth");
+            showStatus("Flask Overheated!");
+          } else if (flaskTemperature >= 75) {
+            overheatWarningTimer += dt;
+            if (overheatWarningTimer >= 0.8) {
+              overheatWarningTimer = 0;
+              playTone(680, 0.08, "square");
+            }
+          } else {
+            overheatWarningTimer = 0;
+          }
         }
         if (statusTimer > 0) {
           statusTimer = Math.max(0, statusTimer - dt);
@@ -1421,6 +1436,94 @@
         activeButtons.forEach(drawButton);
       }
 
+      function renderGameOver() {
+        const cx = CANVAS_WIDTH / 2;
+        const cy = CANVAS_HEIGHT / 2;
+
+        // Cracked flask illustration
+        ctx.save();
+        ctx.translate(cx, cy - 80);
+
+        ctx.beginPath();
+        ctx.moveTo(-24, -90);
+        ctx.lineTo(24, -90);
+        ctx.lineTo(24, -35);
+        ctx.lineTo(75, 65);
+        ctx.quadraticCurveTo(75, 90, 50, 90);
+        ctx.lineTo(-50, 90);
+        ctx.quadraticCurveTo(-75, 90, -75, 65);
+        ctx.lineTo(-24, -35);
+        ctx.closePath();
+
+        ctx.fillStyle = "rgba(220, 38, 38, 0.2)";
+        ctx.fill();
+        ctx.strokeStyle = "#7f1d1d";
+        ctx.lineWidth = 5;
+        ctx.stroke();
+
+        // Jagged crack lines
+        ctx.strokeStyle = "#991b1b";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-10, -40);
+        ctx.lineTo(12, -10);
+        ctx.lineTo(-16, 22);
+        ctx.lineTo(18, 58);
+        ctx.lineTo(4, 86);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(12, -10);
+        ctx.lineTo(40, 12);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = "#7f1d1d";
+        ctx.font = "800 64px Georgia, 'Times New Roman', serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("FLASK SHATTERED!", cx, cy + 70);
+
+        ctx.fillStyle = "#2b1d12";
+        ctx.font = "500 28px Georgia, 'Times New Roman', serif";
+        ctx.fillText("Temperature reached 100°. The alembic overheated.", cx, cy + 130);
+
+        activeButtons = [
+          {
+            x: cx - 330,
+            y: cy + 200,
+            w: 300,
+            h: 72,
+            label: "Retry Level",
+            bgColor: "#0f766e",
+            hoverColor: "#0d9488",
+            borderColor: "#5eead4",
+            onClick: () => {
+              playTone(640, 0.1);
+              levelTime = 0;
+              vapors = [];
+              vaporSpawnTimer = 0;
+              flaskTemperature = 25;
+              currentNetwork = generateLevelNetwork(selectedLevel);
+              selectedJunctionIndex = 0;
+              screen = "playing";
+            }
+          },
+          {
+            x: cx + 30,
+            y: cy + 200,
+            w: 300,
+            h: 72,
+            label: "Main Menu",
+            onClick: () => {
+              playTone(480, 0.08);
+              screen = "menu";
+            }
+          }
+        ];
+        activeButtons.forEach(drawButton);
+      }
+
       function render(ctx) {
         drawBackground();
 
@@ -1432,6 +1535,17 @@
           renderLevelSelect();
         } else if (screen === "playing") {
           renderPlaying();
+          // Flashing red screen edge when overheating (>= 75°)
+          if (flaskTemperature >= 75) {
+            const pulse = 0.25 + Math.abs(Math.sin(elapsed * 8)) * 0.45;
+            ctx.save();
+            ctx.strokeStyle = `rgba(220, 38, 38, ${pulse})`;
+            ctx.lineWidth = 36;
+            ctx.strokeRect(18, 18, CANVAS_WIDTH - 36, CANVAS_HEIGHT - 36);
+            ctx.restore();
+          }
+        } else if (screen === "gameover") {
+          renderGameOver();
         }
 
         // Update cursor on hover
