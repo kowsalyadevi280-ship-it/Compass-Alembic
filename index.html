@@ -60,6 +60,7 @@
         3: 350377
       };
       let currentNetwork = null;
+      let selectedJunctionIndex = 0;
       let levelTime = 0;
       let statusMessage = "";
       let statusTimer = 0;
@@ -257,17 +258,96 @@
         pointer.down = true;
       });
 
+      function handlePointerAction(pos) {
+        for (const btn of activeButtons) {
+          if (isInside(pos.x, pos.y, btn)) {
+            btn.onClick();
+            return;
+          }
+        }
+
+        // Direct click/tap on a junction in playing mode
+        if (screen === "playing" && currentNetwork) {
+          for (let i = 0; i < currentNetwork.junctions.length; i++) {
+            const j = currentNetwork.junctions[i];
+            const dist = Math.hypot(pos.x - j.x, pos.y - j.y);
+            if (dist <= 34) {
+              if (selectedJunctionIndex === i) {
+                rotateSelectedJunction(45);
+              } else {
+                selectedJunctionIndex = i;
+                playTone(580, 0.06);
+                showStatus(`Selected ${j.id}`);
+              }
+              return;
+            }
+          }
+        }
+      }
+
       canvas.addEventListener("mouseup", (e) => {
         const pos = toCanvasCoords(e.clientX, e.clientY);
         pointer.x = pos.x;
         pointer.y = pos.y;
         pointer.down = false;
+        handlePointerAction(pos);
+      });
 
-        for (const btn of activeButtons) {
-          if (isInside(pos.x, pos.y, btn)) {
-            btn.onClick();
-            break;
-          }
+      canvas.addEventListener(
+        "touchstart",
+        (e) => {
+          e.preventDefault();
+          const touch = e.changedTouches[0];
+          const pos = toCanvasCoords(touch.clientX, touch.clientY);
+          pointer.x = pos.x;
+          pointer.y = pos.y;
+          pointer.down = true;
+        },
+        { passive: false }
+      );
+
+      canvas.addEventListener(
+        "touchend",
+        (e) => {
+          e.preventDefault();
+          const touch = e.changedTouches[0];
+          const pos = toCanvasCoords(touch.clientX, touch.clientY);
+          pointer.x = pos.x;
+          pointer.y = pos.y;
+          pointer.down = false;
+          handlePointerAction(pos);
+        },
+        { passive: false }
+      );
+
+      function switchJunction(delta) {
+        if (!currentNetwork || !currentNetwork.junctions.length) return;
+        const len = currentNetwork.junctions.length;
+        selectedJunctionIndex = (selectedJunctionIndex + delta + len) % len;
+        playTone(540, 0.06);
+        showStatus(`Junction ${selectedJunctionIndex + 1} of ${len}`);
+      }
+
+      function rotateSelectedJunction(deltaDeg) {
+        if (!currentNetwork || !currentNetwork.junctions.length) return;
+        const j = currentNetwork.junctions[selectedJunctionIndex];
+        j.rotation = ((j.rotation || 0) + deltaDeg + 360) % 360;
+        playTone(620, 0.06);
+        showStatus(`Azimuth: ${j.rotation}°`);
+      }
+
+      window.addEventListener("keydown", (e) => {
+        if (screen !== "playing") return;
+        if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+          rotateSelectedJunction(-45);
+        } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+          rotateSelectedJunction(45);
+        } else if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+          e.preventDefault();
+          switchJunction(-1);
+        } else if (e.key === "ArrowDown" || e.key === "s" || e.key === "S" || e.key === "Tab") {
+          e.preventDefault();
+          switchJunction(1);
         }
       });
 
@@ -854,8 +934,18 @@
 
         // 3. Brass compass junctions
         network.junctions.forEach((j, idx) => {
+          const isSelected = idx === selectedJunctionIndex;
           ctx.save();
           ctx.translate(j.x, j.y);
+
+          // Selection halo
+          if (isSelected) {
+            ctx.beginPath();
+            ctx.arc(0, 0, 36 + Math.sin(elapsed * 5) * 2, 0, Math.PI * 2);
+            ctx.strokeStyle = "#5eead4";
+            ctx.lineWidth = 4;
+            ctx.stroke();
+          }
 
           // Brass housing
           const brassGrad = ctx.createRadialGradient(-6, -6, 4, 0, 0, 28);
@@ -995,6 +1085,7 @@
 
         if (!currentNetwork || currentNetwork.level !== selectedLevel) {
           currentNetwork = generateLevelNetwork(selectedLevel);
+          selectedJunctionIndex = 0;
         }
 
         drawNetwork(currentNetwork);
@@ -1046,6 +1137,43 @@
               soundEnabled = !soundEnabled;
               if (soundEnabled) playTone(660, 0.08);
             }
+          },
+          // Mobile / touch azimuth & junction controls
+          {
+            x: cx - 440,
+            y: CANVAS_HEIGHT - 110,
+            w: 200,
+            h: 64,
+            label: "◀ Junction",
+            font: "600 24px system-ui, -apple-system, sans-serif",
+            onClick: () => switchJunction(-1)
+          },
+          {
+            x: cx - 220,
+            y: CANVAS_HEIGHT - 110,
+            w: 200,
+            h: 64,
+            label: "↺ -45°",
+            font: "600 24px system-ui, -apple-system, sans-serif",
+            onClick: () => rotateSelectedJunction(-45)
+          },
+          {
+            x: cx + 20,
+            y: CANVAS_HEIGHT - 110,
+            w: 200,
+            h: 64,
+            label: "↻ +45°",
+            font: "600 24px system-ui, -apple-system, sans-serif",
+            onClick: () => rotateSelectedJunction(45)
+          },
+          {
+            x: cx + 240,
+            y: CANVAS_HEIGHT - 110,
+            w: 200,
+            h: 64,
+            label: "Junction ▶",
+            font: "600 24px system-ui, -apple-system, sans-serif",
+            onClick: () => switchJunction(1)
           }
         ];
         activeButtons.forEach(drawButton);
