@@ -787,38 +787,63 @@
           ...network.collectionFlasks
         ].forEach((n) => nodeMap.set(n.id, n));
 
-        // Draw pipes
+        // 1. Copper pipes
         ctx.save();
         network.pipes.forEach((pipe) => {
           const from = nodeMap.get(pipe.from);
           const to = nodeMap.get(pipe.to);
           if (!from || !to) return;
 
-          ctx.strokeStyle = "#4a2e14";
-          ctx.lineWidth = 10;
+          // Outer dark bronze shadow/outline
+          ctx.strokeStyle = "#3d2212";
+          ctx.lineWidth = 14;
+          ctx.lineCap = "round";
           ctx.beginPath();
           ctx.moveTo(from.x, from.y);
           ctx.lineTo(to.x, to.y);
           ctx.stroke();
 
-          ctx.strokeStyle = pipe.active ? "#5eead4" : "#b48332";
-          ctx.lineWidth = 4;
+          // Copper body gradient
+          const pipeGrad = ctx.createLinearGradient(from.x, from.y, to.x, to.y);
+          pipeGrad.addColorStop(0, "#b85d38");
+          pipeGrad.addColorStop(0.5, "#e08e62");
+          pipeGrad.addColorStop(1, "#8f3f22");
+          ctx.strokeStyle = pipeGrad;
+          ctx.lineWidth = 9;
           ctx.beginPath();
           ctx.moveTo(from.x, from.y);
           ctx.lineTo(to.x, to.y);
+          ctx.stroke();
+
+          // Specular copper highlight
+          ctx.strokeStyle = pipe.active
+            ? "rgba(94, 234, 212, 0.75)"
+            : "rgba(255, 224, 194, 0.45)";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(from.x, from.y - 2);
+          ctx.lineTo(to.x, to.y - 2);
           ctx.stroke();
         });
         ctx.restore();
 
-        // Draw furnaces
+        // 2. Furnaces
         network.furnaces.forEach((f) => {
           ctx.save();
-          ctx.fillStyle = "#9a3412";
-          ctx.strokeStyle = "#4a2e14";
-          ctx.lineWidth = 3;
-          roundRect(ctx, f.x - 30, f.y - 30, 60, 60, 10);
+          ctx.fillStyle = "#7c2d12";
+          ctx.strokeStyle = "#3d2212";
+          ctx.lineWidth = 4;
+          roundRect(ctx, f.x - 34, f.y - 34, 68, 68, 12);
           ctx.fill();
           ctx.stroke();
+
+          // Glowing ember core
+          const glow = 0.65 + Math.sin(elapsed * 4) * 0.2;
+          ctx.fillStyle = `rgba(251, 146, 60, ${glow})`;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, 16, 0, Math.PI * 2);
+          ctx.fill();
+
           ctx.fillStyle = "#fef3c7";
           ctx.font = "700 18px Georgia, serif";
           ctx.textAlign = "center";
@@ -827,61 +852,140 @@
           ctx.restore();
         });
 
-        // Draw junctions
-        network.junctions.forEach((j) => {
+        // 3. Brass compass junctions
+        network.junctions.forEach((j, idx) => {
           ctx.save();
+          ctx.translate(j.x, j.y);
+
+          // Brass housing
+          const brassGrad = ctx.createRadialGradient(-6, -6, 4, 0, 0, 28);
+          brassGrad.addColorStop(0, "#f5dc82");
+          brassGrad.addColorStop(0.6, "#c99a3a");
+          brassGrad.addColorStop(1, "#7c5818");
           ctx.beginPath();
-          ctx.arc(j.x, j.y, 22, 0, Math.PI * 2);
-          ctx.fillStyle = "#d4af37";
+          ctx.arc(0, 0, 26, 0, Math.PI * 2);
+          ctx.fillStyle = brassGrad;
           ctx.fill();
-          ctx.strokeStyle = "#4a2e14";
+          ctx.strokeStyle = "#3d2212";
           ctx.lineWidth = 3;
           ctx.stroke();
+
+          // Inner compass dial
+          ctx.beginPath();
+          ctx.arc(0, 0, 18, 0, Math.PI * 2);
           ctx.fillStyle = "#2b1d12";
-          ctx.font = "700 16px Georgia, serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText("J", j.x, j.y);
-          ctx.restore();
-        });
-
-        // Draw alembic units
-        network.alembicUnits.forEach((a) => {
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(a.x, a.y, 32, 0, Math.PI * 2);
-          ctx.fillStyle = "#0f766e";
           ctx.fill();
-          ctx.strokeStyle = "#4a2e14";
-          ctx.lineWidth = 3;
-          ctx.stroke();
-          ctx.fillStyle = "#f8fafc";
-          ctx.font = "700 18px Georgia, serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText("A", a.x, a.y);
-          ctx.restore();
-        });
 
-        // Draw collection flasks
-        network.collectionFlasks.forEach((fl) => {
-          ctx.save();
+          // Compass needle
+          ctx.rotate(((j.rotation || 0) * Math.PI) / 180 + Math.sin(elapsed + idx) * 0.08);
+          ctx.fillStyle = "#e6c35c";
           ctx.beginPath();
-          ctx.moveTo(fl.x - 18, fl.y - 28);
-          ctx.lineTo(fl.x + 18, fl.y - 28);
-          ctx.lineTo(fl.x + 28, fl.y + 26);
-          ctx.lineTo(fl.x - 28, fl.y + 26);
+          ctx.moveTo(0, -14);
+          ctx.lineTo(5, 0);
+          ctx.lineTo(0, 14);
+          ctx.lineTo(-5, 0);
           ctx.closePath();
-          ctx.fillStyle = "#1d4ed8";
           ctx.fill();
-          ctx.strokeStyle = "#4a2e14";
-          ctx.lineWidth = 3;
-          ctx.stroke();
+
+          // Center pin
+          ctx.beginPath();
+          ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
           ctx.fillStyle = "#f8fafc";
-          ctx.font = "700 16px Georgia, serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText("C", fl.x, fl.y + 4);
+          ctx.fill();
+          ctx.restore();
+        });
+
+        // 4. Glass alembic units with bubbling coloured liquid
+        const liquidColors = ["#14b8a6", "#a855f7", "#f59e0b"];
+        network.alembicUnits.forEach((a, idx) => {
+          ctx.save();
+          ctx.translate(a.x, a.y);
+          const color = liquidColors[idx % liquidColors.length];
+
+          // Glass neck
+          ctx.fillStyle = "rgba(226, 244, 248, 0.45)";
+          ctx.strokeStyle = "#475569";
+          ctx.lineWidth = 2.5;
+          roundRect(ctx, -10, -48, 20, 22, 4);
+          ctx.fill();
+          ctx.stroke();
+
+          // Glass bulb
+          ctx.beginPath();
+          ctx.arc(0, 0, 34, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(226, 244, 248, 0.35)";
+          ctx.fill();
+          ctx.stroke();
+
+          // Clipped bubbling coloured liquid inside bulb
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(0, 0, 31, 0, Math.PI * 2);
+          ctx.clip();
+
+          ctx.fillStyle = color;
+          ctx.globalAlpha = 0.78;
+          ctx.fillRect(-34, -4, 68, 40);
+
+          // Rising bubbles
+          ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
+          for (let b = 0; b < 4; b++) {
+            const bx = -14 + b * 9 + Math.sin(elapsed * 2 + b + idx) * 2;
+            const by = 24 - ((elapsed * 24 + b * 11 + idx * 7) % 28);
+            ctx.beginPath();
+            ctx.arc(bx, by, 2.5 + (b % 2), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // Glass specular highlight
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, 26, Math.PI * 1.1, Math.PI * 1.45);
+          ctx.stroke();
+
+          ctx.restore();
+        });
+
+        // 5. Glass collection flasks
+        network.collectionFlasks.forEach((fl, idx) => {
+          ctx.save();
+          ctx.translate(fl.x, fl.y);
+
+          // Flask silhouette
+          ctx.beginPath();
+          ctx.moveTo(-10, -34);
+          ctx.lineTo(10, -34);
+          ctx.lineTo(10, -14);
+          ctx.lineTo(28, 24);
+          ctx.quadraticCurveTo(28, 32, 20, 32);
+          ctx.lineTo(-20, 32);
+          ctx.quadraticCurveTo(-28, 32, -28, 24);
+          ctx.lineTo(-10, -14);
+          ctx.closePath();
+
+          ctx.fillStyle = "rgba(226, 244, 248, 0.38)";
+          ctx.fill();
+          ctx.strokeStyle = "#475569";
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          // Coloured liquid at bottom of flask
+          ctx.save();
+          ctx.clip();
+          ctx.fillStyle = idx % 2 === 0 ? "rgba(59, 130, 246, 0.72)" : "rgba(16, 185, 129, 0.72)";
+          ctx.fillRect(-30, 8, 60, 28);
+          ctx.restore();
+
+          // Flask rim
+          ctx.strokeStyle = "#64748b";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(-14, -34);
+          ctx.lineTo(14, -34);
+          ctx.stroke();
+
           ctx.restore();
         });
       }
