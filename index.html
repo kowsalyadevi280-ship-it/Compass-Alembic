@@ -49,17 +49,147 @@
       let elapsed = 0;
       let fps = 0;
 
-      function update(dt) {
-        elapsed += dt;
+      // Game & UI state
+      let screen = "menu"; // "menu" | "instructions" | "levels" | "playing"
+      let soundEnabled = true;
+      let selectedLevel = 1;
+      const totalLevels = 3;
+      let levelTime = 0;
+      let statusMessage = "";
+      let statusTimer = 0;
+
+      // Pointer state in 1920x1080 canvas coordinates
+      const pointer = { x: -1, y: -1, down: false };
+      let activeButtons = [];
+
+      // Lightweight Web Audio API synth for UI feedback
+      let audioCtx = null;
+      function playTone(freq = 520, duration = 0.08, type = "sine") {
+        if (!soundEnabled) return;
+        try {
+          if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          }
+          if (audioCtx.state === "suspended") {
+            audioCtx.resume();
+          }
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+          gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + duration);
+        } catch (_) {
+          // Ignore audio errors if blocked
+        }
       }
 
-      function render(ctx) {
-        // Clear frame
-        ctx.fillStyle = "#141824";
+      function showStatus(msg) {
+        statusMessage = msg;
+        statusTimer = 2.0;
+      }
+
+      function toCanvasCoords(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: ((clientX - rect.left) / rect.width) * CANVAS_WIDTH,
+          y: ((clientY - rect.top) / rect.height) * CANVAS_HEIGHT
+        };
+      }
+
+      canvas.addEventListener("mousemove", (e) => {
+        const pos = toCanvasCoords(e.clientX, e.clientY);
+        pointer.x = pos.x;
+        pointer.y = pos.y;
+      });
+
+      canvas.addEventListener("mouseleave", () => {
+        pointer.x = -1;
+        pointer.y = -1;
+      });
+
+      canvas.addEventListener("mousedown", (e) => {
+        const pos = toCanvasCoords(e.clientX, e.clientY);
+        pointer.x = pos.x;
+        pointer.y = pos.y;
+        pointer.down = true;
+      });
+
+      canvas.addEventListener("mouseup", (e) => {
+        const pos = toCanvasCoords(e.clientX, e.clientY);
+        pointer.x = pos.x;
+        pointer.y = pos.y;
+        pointer.down = false;
+
+        for (const btn of activeButtons) {
+          if (isInside(pos.x, pos.y, btn)) {
+            btn.onClick();
+            break;
+          }
+        }
+      });
+
+      function isInside(x, y, rect) {
+        return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+      }
+
+      function drawButton(btn) {
+        const hovered = isInside(pointer.x, pointer.y, btn);
+        const pressed = hovered && pointer.down;
+        const yOffset = pressed ? 3 : 0;
+
+        ctx.save();
+        ctx.fillStyle = hovered ? (btn.hoverColor || "#253047") : (btn.bgColor || "#1c2436");
+        ctx.strokeStyle = hovered ? "#5eead4" : (btn.borderColor || "#334155");
+        ctx.lineWidth = hovered ? 3 : 2;
+
+        roundRect(ctx, btn.x, btn.y + yOffset, btn.w, btn.h, 14);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = hovered ? "#f8fafc" : "#e2e8f0";
+        ctx.font = btn.font || "600 28px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + yOffset + btn.h / 2);
+        ctx.restore();
+      }
+
+      function roundRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      }
+
+      function drawBackground() {
+        // Deep slate-navy gradient
+        const grad = ctx.createRadialGradient(
+          CANVAS_WIDTH / 2,
+          CANVAS_HEIGHT / 2,
+          100,
+          CANVAS_WIDTH / 2,
+          CANVAS_HEIGHT / 2,
+          1100
+        );
+        grad.addColorStop(0, "#1a2234");
+        grad.addColorStop(1, "#0d111a");
+        ctx.fillStyle = grad;
         ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
         // Subtle reference grid
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.03)";
         ctx.lineWidth = 2;
         const gridSize = 120;
         for (let x = gridSize; x < CANVAS_WIDTH; x += gridSize) {
@@ -74,28 +204,350 @@
           ctx.lineTo(CANVAS_WIDTH, y);
           ctx.stroke();
         }
+      }
 
-        // Animated center indicator to verify the game loop
-        const cx = CANVAS_WIDTH / 2;
-        const cy = CANVAS_HEIGHT / 2;
-        const radius = 64 + Math.sin(elapsed * 2.5) * 8;
+      function drawCompassEmblem(cx, cy, radius) {
+        ctx.save();
+        ctx.translate(cx, cy);
 
-        ctx.strokeStyle = "#5eead4";
-        ctx.lineWidth = 4;
+        // Outer ring
+        ctx.strokeStyle = "rgba(94, 234, 212, 0.22)";
+        ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Status text
-        ctx.fillStyle = "#e2e8f0";
-        ctx.font = "600 32px system-ui, -apple-system, sans-serif";
+        // Rotating inner ring
+        ctx.rotate(elapsed * 0.25);
+        ctx.strokeStyle = "rgba(251, 191, 36, 0.25)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([14, 10]);
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.78, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Compass needle
+        ctx.rotate(-elapsed * 0.45);
+        ctx.fillStyle = "rgba(94, 234, 212, 0.28)";
+        ctx.beginPath();
+        ctx.moveTo(0, -radius * 0.65);
+        ctx.lineTo(14, 0);
+        ctx.lineTo(0, radius * 0.65);
+        ctx.lineTo(-14, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function update(dt) {
+        elapsed += dt;
+        if (screen === "playing") {
+          levelTime += dt;
+        }
+        if (statusTimer > 0) {
+          statusTimer = Math.max(0, statusTimer - dt);
+        }
+      }
+
+      function renderMenu() {
+        const cx = CANVAS_WIDTH / 2;
+        drawCompassEmblem(cx, 250, 140);
+
+        // Title
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "800 84px system-ui, -apple-system, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText("1920 × 1080 Landscape Canvas", cx, cy - 120);
+        ctx.fillText("COMPASS ALEMBIC", cx, 240);
 
         ctx.fillStyle = "#94a3b8";
-        ctx.font = "400 22px system-ui, -apple-system, sans-serif";
-        ctx.fillText(`FPS: ${fps} | Time: ${elapsed.toFixed(1)}s`, cx, cy + 120);
+        ctx.font = "500 24px system-ui, -apple-system, sans-serif";
+        ctx.fillText(`Selected Level: ${selectedLevel}`, cx, 320);
+
+        const btnW = 380;
+        const btnH = 74;
+        const btnX = cx - btnW / 2;
+        const startY = 400;
+        const gap = 96;
+
+        activeButtons = [
+          {
+            x: btnX,
+            y: startY,
+            w: btnW,
+            h: btnH,
+            label: "Play",
+            bgColor: "#0f766e",
+            hoverColor: "#0d9488",
+            borderColor: "#5eead4",
+            onClick: () => {
+              playTone(640, 0.1);
+              levelTime = 0;
+              screen = "playing";
+            }
+          },
+          {
+            x: btnX,
+            y: startY + gap,
+            w: btnW,
+            h: btnH,
+            label: "Instructions",
+            onClick: () => {
+              playTone(520, 0.08);
+              screen = "instructions";
+            }
+          },
+          {
+            x: btnX,
+            y: startY + gap * 2,
+            w: btnW,
+            h: btnH,
+            label: "Level Selection",
+            onClick: () => {
+              playTone(520, 0.08);
+              screen = "levels";
+            }
+          },
+          {
+            x: btnX,
+            y: startY + gap * 3,
+            w: btnW,
+            h: btnH,
+            label: `Sound: ${soundEnabled ? "ON" : "OFF"}`,
+            onClick: () => {
+              soundEnabled = !soundEnabled;
+              if (soundEnabled) playTone(660, 0.08);
+              showStatus(`Sound ${soundEnabled ? "Enabled" : "Muted"}`);
+            }
+          },
+          {
+            x: btnX,
+            y: startY + gap * 4,
+            w: btnW,
+            h: btnH,
+            label: "Restart",
+            onClick: () => {
+              selectedLevel = 1;
+              levelTime = 0;
+              playTone(440, 0.1, "triangle");
+              showStatus("Game reset to Level 1");
+            }
+          }
+        ];
+
+        activeButtons.forEach(drawButton);
+      }
+
+      function renderInstructions() {
+        const cx = CANVAS_WIDTH / 2;
+
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "700 56px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("INSTRUCTIONS", cx, 180);
+
+        // Panel
+        ctx.fillStyle = "rgba(30, 41, 59, 0.75)";
+        ctx.strokeStyle = "#334155";
+        ctx.lineWidth = 2;
+        roundRect(ctx, cx - 480, 260, 960, 460, 20);
+        ctx.fill();
+        ctx.stroke();
+
+        const lines = [
+          "1. Navigate the Compass Alembic through each chamber.",
+          "2. Align the compass needle and alembic vessels to solve puzzles.",
+          "3. Use Level Selection to jump to any unlocked stage.",
+          "4. Toggle Sound at any time from the menu or HUD.",
+          "5. Press Restart to reset your current run."
+        ];
+
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "400 28px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "left";
+        lines.forEach((line, i) => {
+          ctx.fillText(line, cx - 410, 350 + i * 72);
+        });
+
+        activeButtons = [
+          {
+            x: cx - 160,
+            y: 790,
+            w: 320,
+            h: 72,
+            label: "Back to Menu",
+            onClick: () => {
+              playTone(480, 0.08);
+              screen = "menu";
+            }
+          }
+        ];
+        activeButtons.forEach(drawButton);
+      }
+
+      function renderLevelSelect() {
+        const cx = CANVAS_WIDTH / 2;
+
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "700 56px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("LEVEL SELECTION", cx, 180);
+
+        activeButtons = [];
+        const cardW = 280;
+        const cardH = 240;
+        const gap = 60;
+        const totalW = totalLevels * cardW + (totalLevels - 1) * gap;
+        const startX = cx - totalW / 2;
+
+        for (let i = 1; i <= totalLevels; i++) {
+          const isSelected = selectedLevel === i;
+          activeButtons.push({
+            x: startX + (i - 1) * (cardW + gap),
+            y: 340,
+            w: cardW,
+            h: cardH,
+            label: `Level ${i}`,
+            bgColor: isSelected ? "#0f766e" : "#1c2436",
+            hoverColor: isSelected ? "#0d9488" : "#253047",
+            borderColor: isSelected ? "#5eead4" : "#334155",
+            font: "700 34px system-ui, -apple-system, sans-serif",
+            onClick: () => {
+              selectedLevel = i;
+              playTone(560 + i * 40, 0.08);
+              showStatus(`Selected Level ${i}`);
+            }
+          });
+        }
+
+        activeButtons.push({
+          x: cx - 340,
+          y: 720,
+          w: 300,
+          h: 72,
+          label: "Play Selected",
+          bgColor: "#0f766e",
+          hoverColor: "#0d9488",
+          borderColor: "#5eead4",
+          onClick: () => {
+            playTone(640, 0.1);
+            levelTime = 0;
+            screen = "playing";
+          }
+        });
+
+        activeButtons.push({
+          x: cx + 40,
+          y: 720,
+          w: 300,
+          h: 72,
+          label: "Back to Menu",
+          onClick: () => {
+            playTone(480, 0.08);
+            screen = "menu";
+          }
+        });
+
+        activeButtons.forEach(drawButton);
+      }
+
+      function renderPlaying() {
+        const cx = CANVAS_WIDTH / 2;
+        const cy = CANVAS_HEIGHT / 2;
+
+        drawCompassEmblem(cx, cy, 180);
+
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "700 52px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(`LEVEL ${selectedLevel}`, cx, cy - 20);
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "500 28px system-ui, -apple-system, sans-serif";
+        ctx.fillText(`Time: ${levelTime.toFixed(1)}s`, cx, cy + 40);
+
+        activeButtons = [
+          {
+            x: 48,
+            y: 40,
+            w: 200,
+            h: 60,
+            label: "Menu",
+            font: "600 24px system-ui, -apple-system, sans-serif",
+            onClick: () => {
+              playTone(480, 0.08);
+              screen = "menu";
+            }
+          },
+          {
+            x: 268,
+            y: 40,
+            w: 200,
+            h: 60,
+            label: "Restart",
+            font: "600 24px system-ui, -apple-system, sans-serif",
+            onClick: () => {
+              levelTime = 0;
+              playTone(440, 0.1, "triangle");
+              showStatus(`Level ${selectedLevel} restarted`);
+            }
+          },
+          {
+            x: CANVAS_WIDTH - 248,
+            y: 40,
+            w: 200,
+            h: 60,
+            label: `Sound: ${soundEnabled ? "ON" : "OFF"}`,
+            font: "600 24px system-ui, -apple-system, sans-serif",
+            onClick: () => {
+              soundEnabled = !soundEnabled;
+              if (soundEnabled) playTone(660, 0.08);
+            }
+          }
+        ];
+        activeButtons.forEach(drawButton);
+      }
+
+      function render(ctx) {
+        drawBackground();
+
+        if (screen === "menu") {
+          renderMenu();
+        } else if (screen === "instructions") {
+          renderInstructions();
+        } else if (screen === "levels") {
+          renderLevelSelect();
+        } else if (screen === "playing") {
+          renderPlaying();
+        }
+
+        // Update cursor on hover
+        const hoveringAny = activeButtons.some((btn) => isInside(pointer.x, pointer.y, btn));
+        canvas.style.cursor = hoveringAny ? "pointer" : "default";
+
+        // Status toast
+        if (statusTimer > 0 && statusMessage) {
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, statusTimer);
+          ctx.fillStyle = "#5eead4";
+          ctx.font = "600 24px system-ui, -apple-system, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(statusMessage, CANVAS_WIDTH / 2, CANVAS_HEIGHT - 60);
+          ctx.restore();
+        }
+
+        // Subtle FPS readout
+        ctx.fillStyle = "rgba(148, 163, 184, 0.5)";
+        ctx.font = "400 18px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(`FPS: ${fps}`, CANVAS_WIDTH - 24, CANVAS_HEIGHT - 20);
       }
 
       function gameLoop(timestamp) {
