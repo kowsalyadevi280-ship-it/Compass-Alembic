@@ -277,6 +277,33 @@
         }
       }
 
+      function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      }
+
+      function startLevel(level) {
+        selectedLevel = level;
+        levelTime = 0;
+        timeRemaining = 60 + selectedLevel * 15;
+        vapors = [];
+        vaporSpawnTimer = 0;
+        flaskTemperature = 25;
+        overheatWarningTimer = 0;
+        comboCount = 0;
+        bestCombo = 0;
+        score = 0;
+        collectedElixirs = 0;
+        floatingTexts = [];
+        stormState = { phase: "calm", timer: 0, pipeId: null };
+        currentNetwork = generateLevelNetwork(selectedLevel);
+        selectedJunctionIndex = 0;
+        screen = "playing";
+      }
+
       function showStatus(msg) {
         statusMessage = msg;
         statusTimer = 2.0;
@@ -1636,6 +1663,18 @@
             onClick: () => {
               soundEnabled = !soundEnabled;
               if (soundEnabled) playTone(660, 0.08);
+            }
+          },
+          {
+            x: CANVAS_WIDTH - 248,
+            y: 112,
+            w: 200,
+            h: 52,
+            label: "Fullscreen",
+            font: "600 22px system-ui, -apple-system, sans-serif",
+            onClick: () => {
+              playTone(520, 0.06);
+              toggleFullscreen();
             }
           },
           // Mobile / touch azimuth & junction controls
