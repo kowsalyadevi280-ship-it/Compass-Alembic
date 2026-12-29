@@ -72,6 +72,7 @@
         { symbol: "Ω", color: "#fb7185" }
       ];
       let levelTime = 0;
+      let timeRemaining = 90;
       let statusMessage = "";
       let statusTimer = 0;
 
@@ -660,10 +661,15 @@
         elapsed += dt;
         if (screen === "playing") {
           levelTime += dt;
+          timeRemaining = Math.max(0, timeRemaining - dt);
           flaskTemperature = Math.min(100, flaskTemperature + 1.8 * dt);
           updateVapors(dt);
 
-          if (flaskTemperature >= 100) {
+          if (timeRemaining <= 0) {
+            screen = "timeup";
+            playTone(160, 0.35, "sawtooth");
+            showStatus("Time's Up!");
+          } else if (flaskTemperature >= 100) {
             screen = "gameover";
             playTone(140, 0.35, "sawtooth");
             showStatus("Flask Overheated!");
@@ -851,6 +857,7 @@
             onClick: () => {
               playTone(640, 0.1);
               levelTime = 0;
+              timeRemaining = 60 + selectedLevel * 15;
               vapors = [];
               vaporSpawnTimer = 0;
               flaskTemperature = 25;
@@ -1007,6 +1014,7 @@
           onClick: () => {
             playTone(640, 0.1);
             levelTime = 0;
+            timeRemaining = 60 + selectedLevel * 15;
             vapors = [];
             vaporSpawnTimer = 0;
             currentNetwork = generateLevelNetwork(selectedLevel);
@@ -1325,7 +1333,7 @@
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(
-          `LEVEL ${selectedLevel}  •  Seed ${currentNetwork.seed}  •  Purity: ${overallPurity}%  •  Time: ${levelTime.toFixed(1)}s`,
+          `LEVEL ${selectedLevel}  •  Seed ${currentNetwork.seed}  •  Purity: ${overallPurity}%  •  Time Left: ${Math.ceil(timeRemaining)}s`,
           cx,
           70
         );
@@ -1501,6 +1509,7 @@
             onClick: () => {
               playTone(640, 0.1);
               levelTime = 0;
+              timeRemaining = 60 + selectedLevel * 15;
               vapors = [];
               vaporSpawnTimer = 0;
               flaskTemperature = 25;
@@ -1512,6 +1521,57 @@
           {
             x: cx + 30,
             y: cy + 200,
+            w: 300,
+            h: 72,
+            label: "Main Menu",
+            onClick: () => {
+              playTone(480, 0.08);
+              screen = "menu";
+            }
+          }
+        ];
+        activeButtons.forEach(drawButton);
+      }
+
+      function renderTimeUp() {
+        const cx = CANVAS_WIDTH / 2;
+        const cy = CANVAS_HEIGHT / 2;
+
+        ctx.fillStyle = "#9a3412";
+        ctx.font = "800 68px Georgia, 'Times New Roman', serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("TIME'S UP!", cx, cy - 40);
+
+        ctx.fillStyle = "#2b1d12";
+        ctx.font = "500 28px Georgia, 'Times New Roman', serif";
+        ctx.fillText(`The sands ran out on Level ${selectedLevel}.`, cx, cy + 30);
+
+        activeButtons = [
+          {
+            x: cx - 330,
+            y: cy + 120,
+            w: 300,
+            h: 72,
+            label: "Retry Level",
+            bgColor: "#0f766e",
+            hoverColor: "#0d9488",
+            borderColor: "#5eead4",
+            onClick: () => {
+              playTone(640, 0.1);
+              levelTime = 0;
+              timeRemaining = 60 + selectedLevel * 15;
+              vapors = [];
+              vaporSpawnTimer = 0;
+              flaskTemperature = 25;
+              currentNetwork = generateLevelNetwork(selectedLevel);
+              selectedJunctionIndex = 0;
+              screen = "playing";
+            }
+          },
+          {
+            x: cx + 30,
+            y: cy + 120,
             w: 300,
             h: 72,
             label: "Main Menu",
@@ -1546,6 +1606,8 @@
           }
         } else if (screen === "gameover") {
           renderGameOver();
+        } else if (screen === "timeup") {
+          renderTimeUp();
         }
 
         // Update cursor on hover
