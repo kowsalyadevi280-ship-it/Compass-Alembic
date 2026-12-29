@@ -149,13 +149,17 @@
         // 4. Collection Flasks (right column)
         for (let i = 0; i < flaskCount; i++) {
           const spacing = 520 / Math.max(1, flaskCount);
+          const vType = VAPOR_TYPES[i % VAPOR_TYPES.length];
           collectionFlasks.push({
             id: `flask-${i + 1}`,
             type: "flask",
             x: 1620 + jitter(50),
             y: 300 + i * spacing + jitter(40),
             targetAmount: 100,
-            currentAmount: 0
+            currentAmount: 0,
+            vaporType: vType,
+            puritySum: 0,
+            deliveries: 0
           });
         }
 
@@ -759,7 +763,24 @@
             }
 
             if (dest.type === "flask") {
-              dest.currentAmount = Math.min(dest.targetAmount, dest.currentAmount + 10);
+              let gainedPurity = 0;
+              if (v.tainted) {
+                gainedPurity = 40; // Partial purity for tainted pass
+                playTone(330, 0.1, "triangle");
+                showStatus("Tainted elixir: 40% purity");
+              } else if (dest.vaporType && v.symbol === dest.vaporType.symbol && v.condensed) {
+                gainedPurity = 100; // Full purity for clean pass
+                playTone(880, 0.1);
+                showStatus("Pure elixir collected! 100%");
+              } else {
+                gainedPurity = 0; // Wrong flask gives zero
+                playTone(190, 0.12, "sawtooth");
+                showStatus("Wrong flask: 0% purity");
+              }
+
+              dest.puritySum += gainedPurity;
+              dest.deliveries += 1;
+              dest.currentAmount = Math.min(dest.targetAmount, dest.currentAmount + 20);
               vapors.splice(i, 1);
               continue;
             }
@@ -1177,9 +1198,11 @@
         });
 
         // 5. Glass collection flasks
-        network.collectionFlasks.forEach((fl, idx) => {
+        network.collectionFlasks.forEach((fl) => {
           ctx.save();
           ctx.translate(fl.x, fl.y);
+          const fColor = fl.vaporType ? fl.vaporType.color : "#3b82f6";
+          const fSymbol = fl.vaporType ? fl.vaporType.symbol : "α";
 
           // Flask silhouette
           ctx.beginPath();
@@ -1199,11 +1222,14 @@
           ctx.lineWidth = 2.5;
           ctx.stroke();
 
-          // Coloured liquid at bottom of flask
+          // Coloured liquid proportional to currentAmount
+          const fillRatio = Math.max(0.15, fl.currentAmount / fl.targetAmount);
+          const liquidH = 44 * fillRatio;
           ctx.save();
           ctx.clip();
-          ctx.fillStyle = idx % 2 === 0 ? "rgba(59, 130, 246, 0.72)" : "rgba(16, 185, 129, 0.72)";
-          ctx.fillRect(-30, 8, 60, 28);
+          ctx.fillStyle = fColor;
+          ctx.globalAlpha = 0.78;
+          ctx.fillRect(-30, 32 - liquidH, 60, liquidH);
           ctx.restore();
 
           // Flask rim
@@ -1213,6 +1239,18 @@
           ctx.moveTo(-14, -34);
           ctx.lineTo(14, -34);
           ctx.stroke();
+
+          // Target symbol & purity readout
+          ctx.fillStyle = "#0f172a";
+          ctx.font = "700 18px Georgia, serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(fSymbol, 0, 12);
+
+          const flPurity = fl.deliveries > 0 ? Math.round(fl.puritySum / fl.deliveries) : 0;
+          ctx.fillStyle = "#2b1d12";
+          ctx.font = "700 16px Georgia, serif";
+          ctx.fillText(`${flPurity}%`, 0, 48);
 
           ctx.restore();
         });
@@ -1256,12 +1294,16 @@
 
         drawNetwork(currentNetwork);
 
+        const totalDeliveries = currentNetwork.collectionFlasks.reduce((s, f) => s + f.deliveries, 0);
+        const totalPuritySum = currentNetwork.collectionFlasks.reduce((s, f) => s + f.puritySum, 0);
+        const overallPurity = totalDeliveries > 0 ? Math.round(totalPuritySum / totalDeliveries) : 0;
+
         ctx.fillStyle = "#2b1d12";
         ctx.font = "700 32px Georgia, 'Times New Roman', serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(
-          `LEVEL ${selectedLevel}  •  Seed ${currentNetwork.seed}  •  Time: ${levelTime.toFixed(1)}s`,
+          `LEVEL ${selectedLevel}  •  Seed ${currentNetwork.seed}  •  Purity: ${overallPurity}%  •  Time: ${levelTime.toFixed(1)}s`,
           cx,
           70
         );
