@@ -63,6 +63,7 @@
       let selectedJunctionIndex = 0;
       let vapors = [];
       let vaporSpawnTimer = 0;
+      let flaskTemperature = 25; // 0..100
       const VAPOR_TYPES = [
         { symbol: "α", color: "#2dd4bf" },
         { symbol: "β", color: "#f59e0b" },
@@ -658,6 +659,7 @@
         elapsed += dt;
         if (screen === "playing") {
           levelTime += dt;
+          flaskTemperature = Math.min(100, flaskTemperature + 1.8 * dt);
           updateVapors(dt);
         }
         if (statusTimer > 0) {
@@ -758,6 +760,7 @@
                 v.condensed = false;
                 v.color = "#4b5563";
                 v.symbol = "✕";
+                flaskTemperature = Math.min(100, flaskTemperature + 8);
                 playTone(220, 0.12, "sawtooth");
               }
             }
@@ -766,14 +769,17 @@
               let gainedPurity = 0;
               if (v.tainted) {
                 gainedPurity = 40; // Partial purity for tainted pass
+                flaskTemperature = Math.min(100, flaskTemperature + 10);
                 playTone(330, 0.1, "triangle");
                 showStatus("Tainted elixir: 40% purity");
               } else if (dest.vaporType && v.symbol === dest.vaporType.symbol && v.condensed) {
                 gainedPurity = 100; // Full purity for clean pass
+                flaskTemperature = Math.max(0, flaskTemperature - 12);
                 playTone(880, 0.1);
                 showStatus("Pure elixir collected! 100%");
               } else {
                 gainedPurity = 0; // Wrong flask gives zero
+                flaskTemperature = Math.min(100, flaskTemperature + 15);
                 playTone(190, 0.12, "sawtooth");
                 showStatus("Wrong flask: 0% purity");
               }
@@ -832,6 +838,7 @@
               levelTime = 0;
               vapors = [];
               vaporSpawnTimer = 0;
+              flaskTemperature = 25;
               currentNetwork = generateLevelNetwork(selectedLevel);
               selectedJunctionIndex = 0;
               screen = "playing";
@@ -1307,6 +1314,33 @@
           cx,
           70
         );
+
+        // Temperature meter
+        const meterX = cx - 180;
+        const meterY = 108;
+        const meterW = 360;
+        const meterH = 18;
+        const tempRatio = flaskTemperature / 100;
+
+        ctx.save();
+        ctx.fillStyle = "rgba(43, 29, 18, 0.2)";
+        ctx.strokeStyle = "#4a2e14";
+        ctx.lineWidth = 2;
+        roundRect(ctx, meterX, meterY, meterW, meterH, 9);
+        ctx.fill();
+        ctx.stroke();
+
+        const tempColor =
+          flaskTemperature < 45 ? "#0d9488" : flaskTemperature < 75 ? "#d97706" : "#dc2626";
+        ctx.fillStyle = tempColor;
+        roundRect(ctx, meterX + 2, meterY + 2, Math.max(8, (meterW - 4) * tempRatio), meterH - 4, 7);
+        ctx.fill();
+
+        ctx.fillStyle = "#2b1d12";
+        ctx.font = "700 18px Georgia, serif";
+        ctx.textAlign = "left";
+        ctx.fillText(`Temp: ${Math.round(flaskTemperature)}°`, meterX + meterW + 14, meterY + meterH / 2);
+        ctx.restore();
 
         activeButtons = [
           {
