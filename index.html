@@ -60,9 +60,14 @@
         3: 350377
       };
       const LEVEL_NAMES = {
-        1: "Brass Estuary",
-        2: "Crimson Straits",
-        3: "Aether Archipelago"
+        1: "The First Bearing",
+        2: "Misty Channels",
+        3: "The Copper Compass"
+      };
+      const LEVEL_HINTS = {
+        1: "Hint: Match each vapor symbol to its alembic before delivering to the flask.",
+        2: "Hint: Watch for Declination Storms—turn the needle to reroute around blocked pipes.",
+        3: "Hint: Chain clean passes to build your combo multiplier and extend the timer."
       };
       let score = 0;
       let collectedElixirs = 0;
@@ -1082,20 +1087,21 @@
 
         for (let i = 1; i <= totalLevels; i++) {
           const isSelected = selectedLevel === i;
+          const levelTitle = LEVEL_NAMES[i] || `Level ${i}`;
           activeButtons.push({
             x: startX + (i - 1) * (cardW + gap),
             y: 340,
             w: cardW,
             h: cardH,
-            label: `Level ${i}`,
+            label: `${i}. ${levelTitle}`,
             bgColor: isSelected ? "#0f766e" : "#1c2436",
             hoverColor: isSelected ? "#0d9488" : "#253047",
             borderColor: isSelected ? "#5eead4" : "#334155",
-            font: "700 34px system-ui, -apple-system, sans-serif",
+            font: "700 22px Georgia, serif",
             onClick: () => {
               selectedLevel = i;
               playTone(560 + i * 40, 0.08);
-              showStatus(`Selected Level ${i}`);
+              showStatus(`Selected ${levelTitle}`);
             }
           });
         }
@@ -1547,6 +1553,18 @@
         ctx.fillStyle = "#2b1d12";
         ctx.fillText(`Temp: ${Math.round(flaskTemperature)}°`, meterX, barY - 12);
         ctx.restore();
+
+        // Level hint banner
+        const hint = LEVEL_HINTS[selectedLevel];
+        if (hint) {
+          ctx.save();
+          ctx.fillStyle = "rgba(43, 29, 18, 0.78)";
+          ctx.font = "italic 600 18px Georgia, serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(hint, cx, 166);
+          ctx.restore();
+        }
 
         activeButtons = [
           {
