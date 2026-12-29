@@ -65,6 +65,7 @@
       let vaporSpawnTimer = 0;
       let flaskTemperature = 25; // 0..100
       let overheatWarningTimer = 0;
+      let comboCount = 0;
       const VAPOR_TYPES = [
         { symbol: "α", color: "#2dd4bf" },
         { symbol: "β", color: "#f59e0b" },
@@ -781,6 +782,7 @@
                 v.condensed = false;
                 v.color = "#4b5563";
                 v.symbol = "✕";
+                comboCount = 0;
                 flaskTemperature = Math.min(100, flaskTemperature + 8);
                 playTone(220, 0.12, "sawtooth");
               }
@@ -790,19 +792,25 @@
               let gainedPurity = 0;
               if (v.tainted) {
                 gainedPurity = 40; // Partial purity for tainted pass
+                comboCount = 0;
                 flaskTemperature = Math.min(100, flaskTemperature + 10);
                 playTone(330, 0.1, "triangle");
-                showStatus("Tainted elixir: 40% purity");
+                showStatus("Tainted elixir: 40% purity (Combo reset)");
               } else if (dest.vaporType && v.symbol === dest.vaporType.symbol && v.condensed) {
                 gainedPurity = 100; // Full purity for clean pass
+                comboCount += 1;
+                const multiplier = 1 + comboCount * 0.5;
+                const bonusTime = 4;
+                timeRemaining += bonusTime;
                 flaskTemperature = Math.max(0, flaskTemperature - 12);
                 playTone(880, 0.1);
-                showStatus("Pure elixir collected! 100%");
+                showStatus(`Pure! +${bonusTime}s • Combo x${multiplier.toFixed(1)}`);
               } else {
                 gainedPurity = 0; // Wrong flask gives zero
+                comboCount = 0;
                 flaskTemperature = Math.min(100, flaskTemperature + 15);
                 playTone(190, 0.12, "sawtooth");
-                showStatus("Wrong flask: 0% purity");
+                showStatus("Wrong flask: 0% purity (Combo reset)");
               }
 
               dest.puritySum += gainedPurity;
@@ -861,6 +869,7 @@
               vapors = [];
               vaporSpawnTimer = 0;
               flaskTemperature = 25;
+              comboCount = 0;
               currentNetwork = generateLevelNetwork(selectedLevel);
               selectedJunctionIndex = 0;
               screen = "playing";
@@ -1332,8 +1341,10 @@
         ctx.font = "700 32px Georgia, 'Times New Roman', serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
+        const comboMult = 1 + comboCount * 0.5;
+        const comboText = comboCount > 0 ? `  •  Combo x${comboMult.toFixed(1)}` : "";
         ctx.fillText(
-          `LEVEL ${selectedLevel}  •  Seed ${currentNetwork.seed}  •  Purity: ${overallPurity}%  •  Time Left: ${Math.ceil(timeRemaining)}s`,
+          `LEVEL ${selectedLevel}  •  Seed ${currentNetwork.seed}  •  Purity: ${overallPurity}%  •  Time Left: ${Math.ceil(timeRemaining)}s${comboText}`,
           cx,
           70
         );
@@ -1513,6 +1524,7 @@
               vapors = [];
               vaporSpawnTimer = 0;
               flaskTemperature = 25;
+              comboCount = 0;
               currentNetwork = generateLevelNetwork(selectedLevel);
               selectedJunctionIndex = 0;
               screen = "playing";
@@ -1564,6 +1576,7 @@
               vapors = [];
               vaporSpawnTimer = 0;
               flaskTemperature = 25;
+              comboCount = 0;
               currentNetwork = generateLevelNetwork(selectedLevel);
               selectedJunctionIndex = 0;
               screen = "playing";
