@@ -53,21 +53,34 @@
       let screen = "menu"; // "menu" | "instructions" | "levels" | "playing"
       let soundEnabled = true;
       let selectedLevel = 1;
-      const totalLevels = 3;
+      const totalLevels = 5;
       const LEVEL_SEEDS = {
         1: 104729,
         2: 224737,
-        3: 350377
+        3: 350377,
+        4: 479909,
+        5: 611953
       };
       const LEVEL_NAMES = {
         1: "The First Bearing",
         2: "Misty Channels",
-        3: "The Copper Compass"
+        3: "The Copper Compass",
+        4: "Declination Shift",
+        5: "The Grand Alembic"
       };
       const LEVEL_HINTS = {
         1: "Hint: Match each vapor symbol to its alembic before delivering to the flask.",
         2: "Hint: Watch for Declination Storms—turn the needle to reroute around blocked pipes.",
-        3: "Hint: Chain clean passes to build your combo multiplier and extend the timer."
+        3: "Hint: Chain clean passes to build your combo multiplier and extend the timer.",
+        4: "Hint: Storms shift rapidly here—keep an eye on glowing pipes!",
+        5: "Hint: Master all conduits under relentless storms to complete The Grand Alembic."
+      };
+      const LEVEL_STORM_TIMING = {
+        1: { calm: 10, warning: 3.5, active: 5 },
+        2: { calm: 8, warning: 3, active: 6 },
+        3: { calm: 7, warning: 2.8, active: 6.5 },
+        4: { calm: 5, warning: 2.5, active: 7 },
+        5: { calm: 4, warning: 2, active: 7.5 }
       };
       let score = 0;
       let collectedElixirs = 0;
@@ -783,20 +796,21 @@
 
       function updateStorm(dt) {
         if (!currentNetwork || !currentNetwork.pipes.length) return;
+        const timing = LEVEL_STORM_TIMING[selectedLevel] || { calm: 8, warning: 3, active: 6 };
         stormState.timer += dt;
 
-        if (stormState.phase === "calm" && stormState.timer >= 8) {
+        if (stormState.phase === "calm" && stormState.timer >= timing.calm) {
           const idx = Math.floor(elapsed * 7) % currentNetwork.pipes.length;
           stormState.pipeId = currentNetwork.pipes[idx].id;
           stormState.phase = "warning";
           stormState.timer = 0;
           showStatus("Declination Storm approaching!");
-        } else if (stormState.phase === "warning" && stormState.timer >= 3) {
+        } else if (stormState.phase === "warning" && stormState.timer >= timing.warning) {
           stormState.phase = "active";
           stormState.timer = 0;
           playTone(260, 0.15, "sawtooth");
           showStatus("Pipe blocked by Declination Storm!");
-        } else if (stormState.phase === "active" && stormState.timer >= 6) {
+        } else if (stormState.phase === "active" && stormState.timer >= timing.active) {
           stormState.phase = "calm";
           stormState.pipeId = null;
           stormState.timer = 0;
@@ -1080,8 +1094,8 @@
 
         activeButtons = [];
         const cardW = 280;
-        const cardH = 240;
-        const gap = 60;
+        const cardH = 220;
+        const gap = 36;
         const totalW = totalLevels * cardW + (totalLevels - 1) * gap;
         const startX = cx - totalW / 2;
 
