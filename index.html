@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Compass Alembic</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b0d12;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      max-width: calc(100vh * (16 / 9));
+      max-height: calc(100vw * (9 / 16));
+      aspect-ratio: 16 / 9;
+      background-color: #141824;
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.75);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas" width="1920" height="1080"></canvas>
+
+  <script>
+    (() => {
+      const CANVAS_WIDTH = 1920;
+      const CANVAS_HEIGHT = 1080;
+
+      const canvas = document.getElementById("game-canvas");
+      const ctx = canvas.getContext("2d");
+
+      let lastTime = 0;
+      let elapsed = 0;
+      let fps = 0;
+
+      function update(dt) {
+        elapsed += dt;
+      }
+
+      function render(ctx) {
+        // Clear frame
+        ctx.fillStyle = "#141824";
+        ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+        // Subtle reference grid
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+        ctx.lineWidth = 2;
+        const gridSize = 120;
+        for (let x = gridSize; x < CANVAS_WIDTH; x += gridSize) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, CANVAS_HEIGHT);
+          ctx.stroke();
+        }
+        for (let y = gridSize; y < CANVAS_HEIGHT; y += gridSize) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(CANVAS_WIDTH, y);
+          ctx.stroke();
+        }
+
+        // Animated center indicator to verify the game loop
+        const cx = CANVAS_WIDTH / 2;
+        const cy = CANVAS_HEIGHT / 2;
+        const radius = 64 + Math.sin(elapsed * 2.5) * 8;
+
+        ctx.strokeStyle = "#5eead4";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Status text
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "600 32px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("1920 × 1080 Landscape Canvas", cx, cy - 120);
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "400 22px system-ui, -apple-system, sans-serif";
+        ctx.fillText(`FPS: ${fps} | Time: ${elapsed.toFixed(1)}s`, cx, cy + 120);
+      }
+
+      function gameLoop(timestamp) {
+        if (!lastTime) lastTime = timestamp;
+        const dt = Math.min((timestamp - lastTime) / 1000, 0.1);
+        lastTime = timestamp;
+
+        if (dt > 0) {
+          fps = Math.round(1 / dt);
+        }
+
+        update(dt);
+        render(ctx);
+
+        requestAnimationFrame(gameLoop);
+      }
+
+      requestAnimationFrame(gameLoop);
+    })();
+  </script>
+</body>
+</html>
