@@ -61,6 +61,14 @@
       };
       let currentNetwork = null;
       let selectedJunctionIndex = 0;
+      let vapors = [];
+      let vaporSpawnTimer = 0;
+      const VAPOR_TYPES = [
+        { symbol: "α", color: "#2dd4bf" },
+        { symbol: "β", color: "#f59e0b" },
+        { symbol: "γ", color: "#c084fc" },
+        { symbol: "Ω", color: "#fb7185" }
+      ];
       let levelTime = 0;
       let statusMessage = "";
       let statusTimer = 0;
@@ -644,9 +652,109 @@
         elapsed += dt;
         if (screen === "playing") {
           levelTime += dt;
+          updateVapors(dt);
         }
         if (statusTimer > 0) {
           statusTimer = Math.max(0, statusTimer - dt);
+        }
+      }
+
+      function getNodeById(network, id) {
+        return (
+          network.furnaces.find((n) => n.id === id) ||
+          network.junctions.find((n) => n.id === id) ||
+          network.alembicUnits.find((n) => n.id === id) ||
+          network.collectionFlasks.find((n) => n.id === id)
+        );
+      }
+
+      function pickOutgoingPipe(network, node) {
+        const outgoing = network.pipes.filter((p) => p.from === node.id);
+        if (!outgoing.length) return null;
+        if (outgoing.length === 1 || node.type !== "junction") {
+          return outgoing[0];
+        }
+
+        // Needle rotation: 0° = up (north), 90° = right (east), etc.
+        const needleRad = ((node.rotation - 90) * Math.PI) / 180;
+        let bestPipe = outgoing[0];
+        let bestDiff = Infinity;
+
+        for (const p of outgoing) {
+          const target = getNodeById(network, p.to);
+          if (!target) continue;
+          const pipeRad = Math.atan2(target.y - node.y, target.x - node.x);
+          let diff = Math.abs(pipeRad - needleRad);
+          if (diff > Math.PI) diff = Math.PI * 2 - diff;
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            bestPipe = p;
+          }
+        }
+        return bestPipe;
+      }
+
+      function spawnVapors() {
+        if (!currentNetwork) return;
+        currentNetwork.furnaces.forEach((f, idx) => {
+          const pipe = pickOutgoingPipe(currentNetwork, f);
+          if (!pipe) return;
+          const vType = VAPOR_TYPES[(idx + Math.floor(levelTime)) % VAPOR_TYPES.length];
+          vapors.push({
+            pipeId: pipe.id,
+            t: 0,
+            speed: 0.45,
+            color: vType.color,
+            symbol: vType.symbol
+          });
+        });
+      }
+
+      function updateVapors(dt) {
+        if (!currentNetwork) return;
+
+        vaporSpawnTimer += dt;
+        if (vaporSpawnTimer >= 1.6) {
+          vaporSpawnTimer = 0;
+          spawnVapors();
+        }
+
+        currentNetwork.pipes.forEach((p) => {
+          p.active = false;
+        });
+
+        for (let i = vapors.length - 1; i >= 0; i--) {
+          const v = vapors[i];
+          const pipe = currentNetwork.pipes.find((p) => p.id === v.pipeId);
+          if (!pipe) {
+            vapors.splice(i, 1);
+            continue;
+          }
+
+          pipe.active = true;
+          v.t += v.speed * dt;
+
+          if (v.t >= 1) {
+            const dest = getNodeById(currentNetwork, pipe.to);
+            if (!dest) {
+              vapors.splice(i, 1);
+              continue;
+            }
+
+            if (dest.type === "flask") {
+              dest.currentAmount = Math.min(dest.targetAmount, dest.currentAmount + 10);
+              vapors.splice(i, 1);
+              continue;
+            }
+
+            const nextPipe = pickOutgoingPipe(currentNetwork, dest);
+            if (nextPipe) {
+              v.pipeId = nextPipe.id;
+              v.t = 0;
+            } else {
+              vapors.splice(i, 1);
+            }
+          }
         }
       }
 
@@ -684,7 +792,10 @@
             onClick: () => {
               playTone(640, 0.1);
               levelTime = 0;
+              vapors = [];
+              vaporSpawnTimer = 0;
               currentNetwork = generateLevelNetwork(selectedLevel);
+              selectedJunctionIndex = 0;
               screen = "playing";
             }
           },
@@ -836,7 +947,10 @@
           onClick: () => {
             playTone(640, 0.1);
             levelTime = 0;
+            vapors = [];
+            vaporSpawnTimer = 0;
             currentNetwork = generateLevelNetwork(selectedLevel);
+            selectedJunctionIndex = 0;
             screen = "playing";
           }
         });
@@ -1076,6 +1190,34 @@
           ctx.lineTo(14, -34);
           ctx.stroke();
 
+          ctx.restore();
+        });
+
+        // 6. Moving coloured vapor fractions with symbols
+        vapors.forEach((v) => {
+          const pipe = network.pipes.find((p) => p.id === v.pipeId);
+          if (!pipe) return;
+          const from = nodeMap.get(pipe.from);
+          const to = nodeMap.get(pipe.to);
+          if (!from || !to) return;
+
+          const vx = from.x + (to.x - from.x) * v.t;
+          const vy = from.y + (to.y - from.y) * v.t;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(vx, vy, 14, 0, Math.PI * 2);
+          ctx.fillStyle = v.color;
+          ctx.fill();
+          ctx.strokeStyle = "#2b1d12";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = "#0f172a";
+          ctx.font = "700 15px Georgia, serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(v.symbol, vx, vy + 1);
           ctx.restore();
         });
       }
