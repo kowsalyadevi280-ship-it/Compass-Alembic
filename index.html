@@ -173,70 +173,251 @@
         ctx.closePath();
       }
 
-      function drawBackground() {
-        // Deep slate-navy gradient
+      function drawParchmentSea() {
+        // Warm aged parchment base
         const grad = ctx.createRadialGradient(
           CANVAS_WIDTH / 2,
           CANVAS_HEIGHT / 2,
-          100,
+          180,
           CANVAS_WIDTH / 2,
           CANVAS_HEIGHT / 2,
-          1100
+          1150
         );
-        grad.addColorStop(0, "#1a2234");
-        grad.addColorStop(1, "#0d111a");
+        grad.addColorStop(0, "#f4e7c8");
+        grad.addColorStop(0.65, "#e6d2a5");
+        grad.addColorStop(1, "#c8ab74");
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-        // Subtle reference grid
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.03)";
-        ctx.lineWidth = 2;
+        // Subtle vignette / aged edges
+        const edgeGrad = ctx.createRadialGradient(
+          CANVAS_WIDTH / 2,
+          CANVAS_HEIGHT / 2,
+          600,
+          CANVAS_WIDTH / 2,
+          CANVAS_HEIGHT / 2,
+          1150
+        );
+        edgeGrad.addColorStop(0, "rgba(92, 61, 30, 0)");
+        edgeGrad.addColorStop(1, "rgba(74, 46, 20, 0.35)");
+        ctx.fillStyle = edgeGrad;
+        ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+      }
+
+      function drawChartGrid() {
+        ctx.save();
+        ctx.strokeStyle = "rgba(92, 64, 34, 0.16)";
+        ctx.lineWidth = 1.5;
+
         const gridSize = 120;
         for (let x = gridSize; x < CANVAS_WIDTH; x += gridSize) {
           ctx.beginPath();
-          ctx.moveTo(x, 0);
-          ctx.lineTo(x, CANVAS_HEIGHT);
+          ctx.moveTo(x, 36);
+          ctx.lineTo(x, CANVAS_HEIGHT - 36);
           ctx.stroke();
         }
         for (let y = gridSize; y < CANVAS_HEIGHT; y += gridSize) {
           ctx.beginPath();
-          ctx.moveTo(0, y);
-          ctx.lineTo(CANVAS_WIDTH, y);
+          ctx.moveTo(36, y);
+          ctx.lineTo(CANVAS_WIDTH - 36, y);
           ctx.stroke();
         }
+
+        // Subtle diagonal rhumb lines from center
+        ctx.strokeStyle = "rgba(110, 74, 38, 0.1)";
+        ctx.lineWidth = 1;
+        const cx = CANVAS_WIDTH / 2;
+        const cy = CANVAS_HEIGHT / 2;
+        for (let i = 0; i < 8; i++) {
+          const angle = (i * Math.PI) / 4;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + Math.cos(angle) * 1200, cy + Math.sin(angle) * 1200);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawWaveMarks() {
+        ctx.save();
+        ctx.strokeStyle = "rgba(78, 96, 108, 0.28)";
+        ctx.lineWidth = 2;
+        ctx.lineCap = "round";
+
+        const waves = [
+          { x: 240, y: 240 }, { x: 520, y: 170 }, { x: 1420, y: 210 },
+          { x: 1640, y: 360 }, { x: 300, y: 620 }, { x: 480, y: 840 },
+          { x: 1380, y: 780 }, { x: 1620, y: 900 }, { x: 760, y: 920 },
+          { x: 1150, y: 150 }
+        ];
+
+        waves.forEach((w, idx) => {
+          const drift = Math.sin(elapsed * 0.8 + idx) * 6;
+          const x = w.x + drift;
+          const y = w.y;
+          ctx.beginPath();
+          ctx.moveTo(x - 24, y);
+          ctx.quadraticCurveTo(x - 12, y - 9, x, y);
+          ctx.quadraticCurveTo(x + 12, y + 9, x + 24, y);
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+
+      function drawIsland(points) {
+        ctx.save();
+        // Coastal water halo
+        ctx.beginPath();
+        points.forEach((p, i) => (i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])));
+        ctx.closePath();
+        ctx.strokeStyle = "rgba(78, 108, 118, 0.28)";
+        ctx.lineWidth = 14;
+        ctx.lineJoin = "round";
+        ctx.stroke();
+
+        // Landmass fill
+        ctx.fillStyle = "#d5bc89";
+        ctx.fill();
+
+        // Ink coastline
+        ctx.strokeStyle = "#5c3d1e";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawIslands() {
+        // Top-left archipelago
+        drawIsland([
+          [130, 150], [210, 125], [275, 165], [260, 235], [185, 255], [120, 210]
+        ]);
+        drawIsland([
+          [295, 220], [340, 205], [360, 245], [315, 265]
+        ]);
+
+        // Bottom-left headland
+        drawIsland([
+          [110, 790], [220, 740], [320, 795], [295, 895], [190, 935], [105, 880]
+        ]);
+
+        // Top-right island
+        drawIsland([
+          [1560, 140], [1690, 120], [1780, 185], [1740, 270], [1615, 260], [1545, 200]
+        ]);
+
+        // Bottom-right cove
+        drawIsland([
+          [1580, 770], [1710, 735], [1800, 810], [1770, 920], [1635, 930], [1550, 855]
+        ]);
+      }
+
+      function drawBrassBorder() {
+        ctx.save();
+        const pad = 18;
+        const w = CANVAS_WIDTH - pad * 2;
+        const h = CANVAS_HEIGHT - pad * 2;
+
+        // Outer dark trim
+        ctx.strokeStyle = "#3b2612";
+        ctx.lineWidth = 10;
+        ctx.strokeRect(pad, pad, w, h);
+
+        // Main brass frame
+        const brassGrad = ctx.createLinearGradient(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+        brassGrad.addColorStop(0, "#d4af37");
+        brassGrad.addColorStop(0.5, "#f3d87a");
+        brassGrad.addColorStop(1, "#9a7322");
+        ctx.strokeStyle = brassGrad;
+        ctx.lineWidth = 8;
+        ctx.strokeRect(pad + 6, pad + 6, w - 12, h - 12);
+
+        // Inner ink rule
+        ctx.strokeStyle = "#4a2e14";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(pad + 18, pad + 18, w - 36, h - 36);
+
+        // Corner brass rivets
+        const corners = [
+          [pad + 10, pad + 10],
+          [CANVAS_WIDTH - pad - 10, pad + 10],
+          [pad + 10, CANVAS_HEIGHT - pad - 10],
+          [CANVAS_WIDTH - pad - 10, CANVAS_HEIGHT - pad - 10]
+        ];
+        corners.forEach(([cx, cy]) => {
+          ctx.beginPath();
+          ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+          ctx.fillStyle = "#e6c35c";
+          ctx.fill();
+          ctx.strokeStyle = "#4a2e14";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+
+      function drawBackground() {
+        drawParchmentSea();
+        drawChartGrid();
+        drawWaveMarks();
+        drawIslands();
+        drawBrassBorder();
       }
 
       function drawCompassEmblem(cx, cy, radius) {
         ctx.save();
         ctx.translate(cx, cy);
 
-        // Outer ring
-        ctx.strokeStyle = "rgba(94, 234, 212, 0.22)";
+        // Outer degree ring
+        ctx.strokeStyle = "rgba(92, 61, 30, 0.45)";
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.arc(0, 0, radius, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Rotating inner ring
-        ctx.rotate(elapsed * 0.25);
-        ctx.strokeStyle = "rgba(251, 191, 36, 0.25)";
+        ctx.strokeStyle = "rgba(154, 115, 34, 0.55)";
         ctx.lineWidth = 2;
-        ctx.setLineDash([14, 10]);
         ctx.beginPath();
-        ctx.arc(0, 0, radius * 0.78, 0, Math.PI * 2);
+        ctx.arc(0, 0, radius * 0.86, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.setLineDash([]);
 
-        // Compass needle
-        ctx.rotate(-elapsed * 0.45);
-        ctx.fillStyle = "rgba(94, 234, 212, 0.28)";
+        // Slowly turning compass rose
+        ctx.rotate(elapsed * 0.15);
+
+        // 8-point star
+        for (let i = 0; i < 8; i++) {
+          ctx.save();
+          ctx.rotate((i * Math.PI) / 4);
+          const len = i % 2 === 0 ? radius * 0.82 : radius * 0.56;
+          const halfW = i % 2 === 0 ? 14 : 9;
+
+          // Light half
+          ctx.fillStyle = i % 2 === 0 ? "rgba(180, 131, 50, 0.55)" : "rgba(130, 90, 42, 0.4)";
+          ctx.beginPath();
+          ctx.moveTo(0, -len);
+          ctx.lineTo(halfW, 0);
+          ctx.lineTo(0, 0);
+          ctx.closePath();
+          ctx.fill();
+
+          // Dark half
+          ctx.fillStyle = i % 2 === 0 ? "rgba(74, 46, 20, 0.55)" : "rgba(74, 46, 20, 0.35)";
+          ctx.beginPath();
+          ctx.moveTo(0, -len);
+          ctx.lineTo(-halfW, 0);
+          ctx.lineTo(0, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Center brass pin
         ctx.beginPath();
-        ctx.moveTo(0, -radius * 0.65);
-        ctx.lineTo(14, 0);
-        ctx.lineTo(0, radius * 0.65);
-        ctx.lineTo(-14, 0);
-        ctx.closePath();
+        ctx.arc(0, 0, 10, 0, Math.PI * 2);
+        ctx.fillStyle = "#d4af37";
         ctx.fill();
+        ctx.strokeStyle = "#4a2e14";
+        ctx.lineWidth = 2;
+        ctx.stroke();
 
         ctx.restore();
       }
@@ -256,14 +437,14 @@
         drawCompassEmblem(cx, 250, 140);
 
         // Title
-        ctx.fillStyle = "#f8fafc";
-        ctx.font = "800 84px system-ui, -apple-system, sans-serif";
+        ctx.fillStyle = "#2b1d12";
+        ctx.font = "800 84px Georgia, 'Times New Roman', serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText("COMPASS ALEMBIC", cx, 240);
 
-        ctx.fillStyle = "#94a3b8";
-        ctx.font = "500 24px system-ui, -apple-system, sans-serif";
+        ctx.fillStyle = "#5c3d1e";
+        ctx.font = "600 24px Georgia, 'Times New Roman', serif";
         ctx.fillText(`Selected Level: ${selectedLevel}`, cx, 320);
 
         const btnW = 380;
