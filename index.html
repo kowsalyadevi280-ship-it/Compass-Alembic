@@ -134,13 +134,15 @@
         // 3. Alembic Units (center)
         for (let i = 0; i < alembicCount; i++) {
           const spacing = 520 / Math.max(1, alembicCount);
+          const vType = VAPOR_TYPES[i % VAPOR_TYPES.length];
           alembicUnits.push({
             id: `alembic-${i + 1}`,
             type: "alembic",
             x: 940 + jitter(60),
             y: 290 + i * spacing + jitter(45),
             capacity: 100,
-            filled: 0
+            filled: 0,
+            vaporType: vType
           });
         }
 
@@ -741,6 +743,21 @@
               continue;
             }
 
+            if (dest.type === "alembic") {
+              if (dest.vaporType && v.symbol === dest.vaporType.symbol) {
+                v.condensed = true;
+                v.tainted = false;
+                dest.filled = Math.min(dest.capacity, dest.filled + 10);
+                playTone(760, 0.08);
+              } else {
+                v.tainted = true;
+                v.condensed = false;
+                v.color = "#4b5563";
+                v.symbol = "✕";
+                playTone(220, 0.12, "sawtooth");
+              }
+            }
+
             if (dest.type === "flask") {
               dest.currentAmount = Math.min(dest.targetAmount, dest.currentAmount + 10);
               vapors.splice(i, 1);
@@ -1100,11 +1117,11 @@
         });
 
         // 4. Glass alembic units with bubbling coloured liquid
-        const liquidColors = ["#14b8a6", "#a855f7", "#f59e0b"];
         network.alembicUnits.forEach((a, idx) => {
           ctx.save();
           ctx.translate(a.x, a.y);
-          const color = liquidColors[idx % liquidColors.length];
+          const color = a.vaporType ? a.vaporType.color : "#14b8a6";
+          const symbol = a.vaporType ? a.vaporType.symbol : "α";
 
           // Glass neck
           ctx.fillStyle = "rgba(226, 244, 248, 0.45)";
@@ -1148,6 +1165,13 @@
           ctx.beginPath();
           ctx.arc(0, 0, 26, Math.PI * 1.1, Math.PI * 1.45);
           ctx.stroke();
+
+          // Alembic type symbol badge
+          ctx.fillStyle = "#f8fafc";
+          ctx.font = "700 20px Georgia, serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(symbol, 0, 2);
 
           ctx.restore();
         });
@@ -1209,11 +1233,11 @@
           ctx.arc(vx, vy, 14, 0, Math.PI * 2);
           ctx.fillStyle = v.color;
           ctx.fill();
-          ctx.strokeStyle = "#2b1d12";
-          ctx.lineWidth = 2;
+          ctx.strokeStyle = v.condensed ? "#fde047" : v.tainted ? "#991b1b" : "#2b1d12";
+          ctx.lineWidth = v.condensed || v.tainted ? 3 : 2;
           ctx.stroke();
 
-          ctx.fillStyle = "#0f172a";
+          ctx.fillStyle = v.tainted ? "#f8fafc" : "#0f172a";
           ctx.font = "700 15px Georgia, serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
