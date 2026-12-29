@@ -66,6 +66,7 @@
       let flaskTemperature = 25; // 0..100
       let overheatWarningTimer = 0;
       let comboCount = 0;
+      let stormState = { phase: "calm", timer: 0, pipeId: null };
       const VAPOR_TYPES = [
         { symbol: "α", color: "#2dd4bf" },
         { symbol: "β", color: "#f59e0b" },
@@ -664,6 +665,7 @@
           levelTime += dt;
           timeRemaining = Math.max(0, timeRemaining - dt);
           flaskTemperature = Math.min(100, flaskTemperature + 1.8 * dt);
+          updateStorm(dt);
           updateVapors(dt);
 
           if (timeRemaining <= 0) {
@@ -740,6 +742,28 @@
         });
       }
 
+      function updateStorm(dt) {
+        if (!currentNetwork || !currentNetwork.pipes.length) return;
+        stormState.timer += dt;
+
+        if (stormState.phase === "calm" && stormState.timer >= 8) {
+          const idx = Math.floor(elapsed * 7) % currentNetwork.pipes.length;
+          stormState.pipeId = currentNetwork.pipes[idx].id;
+          stormState.phase = "warning";
+          stormState.timer = 0;
+          showStatus("Declination Storm approaching!");
+        } else if (stormState.phase === "warning" && stormState.timer >= 3) {
+          stormState.phase = "active";
+          stormState.timer = 0;
+          playTone(260, 0.15, "sawtooth");
+          showStatus("Pipe blocked by Declination Storm!");
+        } else if (stormState.phase === "active" && stormState.timer >= 6) {
+          stormState.phase = "calm";
+          stormState.pipeId = null;
+          stormState.timer = 0;
+        }
+      }
+
       function updateVapors(dt) {
         if (!currentNetwork) return;
 
@@ -759,6 +783,21 @@
           if (!pipe) {
             vapors.splice(i, 1);
             continue;
+          }
+
+          // If vapor is waiting at a junction because the chosen pipe is storm-blocked
+          if (v.waitingNodeId) {
+            const node = getNodeById(currentNetwork, v.waitingNodeId);
+            const nextPipe = node ? pickOutgoingPipe(currentNetwork, node) : null;
+            const isBlocked =
+              nextPipe && stormState.phase === "active" && stormState.pipeId === nextPipe.id;
+            if (!nextPipe || isBlocked) {
+              flaskTemperature = Math.min(100, flaskTemperature + 6 * dt);
+              continue;
+            }
+            v.waitingNodeId = null;
+            v.pipeId = nextPipe.id;
+            v.t = 0;
           }
 
           pipe.active = true;
@@ -822,8 +861,12 @@
 
             const nextPipe = pickOutgoingPipe(currentNetwork, dest);
             if (nextPipe) {
-              v.pipeId = nextPipe.id;
-              v.t = 0;
+              if (stormState.phase === "active" && stormState.pipeId === nextPipe.id) {
+                v.waitingNodeId = dest.id;
+              } else {
+                v.pipeId = nextPipe.id;
+                v.t = 0;
+              }
             } else {
               vapors.splice(i, 1);
             }
@@ -1095,6 +1138,33 @@
           ctx.moveTo(from.x, from.y - 2);
           ctx.lineTo(to.x, to.y - 2);
           ctx.stroke();
+
+          // Declination storm warning or active storm cloud
+          if (stormState.pipeId === pipe.id) {
+            const mx = (from.x + to.x) / 2;
+            const my = (from.y + to.y) / 2;
+            if (stormState.phase === "warning") {
+              const glow = 0.35 + Math.abs(Math.sin(elapsed * 8)) * 0.5;
+              ctx.strokeStyle = `rgba(245, 158, 11, ${glow})`;
+              ctx.lineWidth = 22;
+              ctx.beginPath();
+              ctx.moveTo(from.x, from.y);
+              ctx.lineTo(to.x, to.y);
+              ctx.stroke();
+            } else if (stormState.phase === "active") {
+              ctx.fillStyle = "rgba(51, 65, 85, 0.9)";
+              ctx.beginPath();
+              ctx.arc(mx - 18, my, 22, 0, Math.PI * 2);
+              ctx.arc(mx + 18, my, 22, 0, Math.PI * 2);
+              ctx.arc(mx, my - 12, 26, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = "#fde047";
+              ctx.font = "700 22px sans-serif";
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.fillText("⚡", mx, my);
+            }
+          }
         });
         ctx.restore();
 
@@ -1302,8 +1372,12 @@
           const to = nodeMap.get(pipe.to);
           if (!from || !to) return;
 
-          const vx = from.x + (to.x - from.x) * v.t;
-          const vy = from.y + (to.y - from.y) * v.t;
+          const vx = v.waitingNodeId
+            ? getNodeById(network, v.waitingNodeId).x
+            : from.x + (to.x - from.x) * v.t;
+          const vy = v.waitingNodeId
+            ? getNodeById(network, v.waitingNodeId).y
+            : from.y + (to.y - from.y) * v.t;
 
           ctx.save();
           ctx.beginPath();
