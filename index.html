@@ -59,6 +59,14 @@
         2: 224737,
         3: 350377
       };
+      const LEVEL_NAMES = {
+        1: "Brass Estuary",
+        2: "Crimson Straits",
+        3: "Aether Archipelago"
+      };
+      let score = 0;
+      let collectedElixirs = 0;
+      const targetElixirs = 10;
       let currentNetwork = null;
       let selectedJunctionIndex = 0;
       let vapors = [];
@@ -854,6 +862,9 @@
 
               dest.puritySum += gainedPurity;
               dest.deliveries += 1;
+              collectedElixirs += 1;
+              const mult = 1 + comboCount * 0.5;
+              score += Math.round(gainedPurity * mult);
               dest.currentAmount = Math.min(dest.targetAmount, dest.currentAmount + 20);
               vapors.splice(i, 1);
               continue;
@@ -913,6 +924,8 @@
               vaporSpawnTimer = 0;
               flaskTemperature = 25;
               comboCount = 0;
+              score = 0;
+              collectedElixirs = 0;
               currentNetwork = generateLevelNetwork(selectedLevel);
               selectedJunctionIndex = 0;
               screen = "playing";
@@ -1410,44 +1423,70 @@
         const totalDeliveries = currentNetwork.collectionFlasks.reduce((s, f) => s + f.deliveries, 0);
         const totalPuritySum = currentNetwork.collectionFlasks.reduce((s, f) => s + f.puritySum, 0);
         const overallPurity = totalDeliveries > 0 ? Math.round(totalPuritySum / totalDeliveries) : 0;
-
-        ctx.fillStyle = "#2b1d12";
-        ctx.font = "700 32px Georgia, 'Times New Roman', serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
         const comboMult = 1 + comboCount * 0.5;
-        const comboText = comboCount > 0 ? `  •  Combo x${comboMult.toFixed(1)}` : "";
-        ctx.fillText(
-          `LEVEL ${selectedLevel}  •  Seed ${currentNetwork.seed}  •  Purity: ${overallPurity}%  •  Time Left: ${Math.ceil(timeRemaining)}s${comboText}`,
-          cx,
-          70
-        );
+        const levelName = LEVEL_NAMES[selectedLevel] || `Stage ${selectedLevel}`;
 
-        // Temperature meter
-        const meterX = cx - 180;
-        const meterY = 108;
-        const meterW = 360;
-        const meterH = 18;
-        const tempRatio = flaskTemperature / 100;
-
+        // Top HUD panel
         ctx.save();
-        ctx.fillStyle = "rgba(43, 29, 18, 0.2)";
+        ctx.fillStyle = "rgba(244, 231, 200, 0.88)";
         ctx.strokeStyle = "#4a2e14";
         ctx.lineWidth = 2;
-        roundRect(ctx, meterX, meterY, meterW, meterH, 9);
+        roundRect(ctx, cx - 440, 26, 880, 118, 14);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#2b1d12";
+        ctx.font = "700 24px Georgia, 'Times New Roman', serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(`Level ${selectedLevel}: ${levelName}`, cx, 50);
+
+        ctx.font = "600 20px Georgia, 'Times New Roman', serif";
+        ctx.fillText(
+          `Score: ${score}   •   Timer: ${Math.ceil(timeRemaining)}s   •   Purity: ${overallPurity}%   •   Combo: x${comboMult.toFixed(1)}   •   Elixirs: ${collectedElixirs}/${targetElixirs}`,
+          cx,
+          82
+        );
+
+        // Progress bar (left) & Temperature meter (right)
+        const barH = 16;
+        const barY = 110;
+        const progX = cx - 400;
+        const progW = 360;
+        const progRatio = Math.min(1, collectedElixirs / targetElixirs);
+
+        ctx.fillStyle = "rgba(43, 29, 18, 0.18)";
+        roundRect(ctx, progX, barY, progW, barH, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#0f766e";
+        if (progRatio > 0) {
+          roundRect(ctx, progX + 2, barY + 2, Math.max(8, (progW - 4) * progRatio), barH - 4, 6);
+          ctx.fill();
+        }
+        ctx.fillStyle = "#2b1d12";
+        ctx.font = "700 15px Georgia, serif";
+        ctx.textAlign = "left";
+        ctx.fillText(`Progress ${Math.round(progRatio * 100)}%`, progX, barY - 12);
+
+        const meterX = cx + 40;
+        const meterW = 360;
+        const tempRatio = flaskTemperature / 100;
+
+        ctx.fillStyle = "rgba(43, 29, 18, 0.18)";
+        roundRect(ctx, meterX, barY, meterW, barH, 8);
         ctx.fill();
         ctx.stroke();
 
         const tempColor =
           flaskTemperature < 45 ? "#0d9488" : flaskTemperature < 75 ? "#d97706" : "#dc2626";
         ctx.fillStyle = tempColor;
-        roundRect(ctx, meterX + 2, meterY + 2, Math.max(8, (meterW - 4) * tempRatio), meterH - 4, 7);
+        roundRect(ctx, meterX + 2, barY + 2, Math.max(8, (meterW - 4) * tempRatio), barH - 4, 6);
         ctx.fill();
 
         ctx.fillStyle = "#2b1d12";
-        ctx.font = "700 18px Georgia, serif";
-        ctx.textAlign = "left";
-        ctx.fillText(`Temp: ${Math.round(flaskTemperature)}°`, meterX + meterW + 14, meterY + meterH / 2);
+        ctx.fillText(`Temp: ${Math.round(flaskTemperature)}°`, meterX, barY - 12);
         ctx.restore();
 
         activeButtons = [
@@ -1599,6 +1638,8 @@
               vaporSpawnTimer = 0;
               flaskTemperature = 25;
               comboCount = 0;
+              score = 0;
+              collectedElixirs = 0;
               currentNetwork = generateLevelNetwork(selectedLevel);
               selectedJunctionIndex = 0;
               screen = "playing";
@@ -1651,6 +1692,8 @@
               vaporSpawnTimer = 0;
               flaskTemperature = 25;
               comboCount = 0;
+              score = 0;
+              collectedElixirs = 0;
               currentNetwork = generateLevelNetwork(selectedLevel);
               selectedJunctionIndex = 0;
               screen = "playing";
